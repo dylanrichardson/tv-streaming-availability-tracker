@@ -29,5 +29,3 @@ npm-debug.log*
 # Test coverage
 coverage/
 
-# Agent coordination
-.agent-lock

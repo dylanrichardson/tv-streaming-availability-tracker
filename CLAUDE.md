@@ -2,72 +2,6 @@
 
 Instructions for AI-assisted development of StreamTrack.
 
-## Worktree Coordination
-
-⚠️ **This project uses automated worktree coordination via `agent.sh` - user must launch agents through this script.**
-
-### How It Works
-
-The user launches agents with:
-```bash
-./agent.sh [claude arguments]
-```
-
-The script automatically:
-1. **Finds an available worktree** (checks streamtrack-worktree-0, 1, 2... in sequence)
-2. **Creates new worktree** if all existing ones are locked (parallel agents)
-3. **Claims worktree** with `.agent-lock` file containing timestamp and PID
-4. **Launches Claude** in that isolated worktree directory
-5. **Cleans up lockfile** automatically on exit (even if Claude crashes)
-
-### Worktree Design
-
-All worktrees are equal and follow the naming convention: `streamtrack-worktree-N` where N starts at **0**.
-
-- **streamtrack-worktree-0**: The original repository clone
-- **streamtrack-worktree-1, 2, 3...**: Additional worktrees created on demand
-
-**Key principle:** worktree-0 is NOT special. It follows the same lockfile protocol as all others.
-
-### Manual Worktree Management
-
-These commands are for troubleshooting only (normal users run `agent.sh`):
-
-```bash
-# List all worktrees and their status
-git worktree list
-
-# Check lock status of all worktrees
-for i in {0..10}; do
-  WORKTREE_PATH="/Users/dylan.richardson/toast/git-repos/streamtrack-worktree-$i"
-  if [ -d "$WORKTREE_PATH" ]; then
-    if [ -f "$WORKTREE_PATH/.agent-lock" ]; then
-      echo "LOCKED: worktree-$i"
-      head -n 3 "$WORKTREE_PATH/.agent-lock" | sed 's/^/  /'
-    else
-      echo "AVAILABLE: worktree-$i"
-    fi
-  fi
-done
-
-# Remove stale worktree (if needed)
-git worktree remove /Users/dylan.richardson/toast/git-repos/streamtrack-worktree-X
-git branch -D worktree-X-<timestamp>
-
-# Prune stale worktree references
-git worktree prune
-```
-
-### Important Notes
-
-- **Lockfiles are automatic** - `agent.sh` handles everything (claim, cleanup, crash recovery)
-- **Stale locks** - Locks older than 2 hours are automatically reclaimed by script
-- **Never commit** - `.agent-lock` files are in `.gitignore` and never committed
-- **Parallel agents** - Multiple agents can work simultaneously in different worktrees
-- **Crash-safe** - Signal traps ensure cleanup even if Claude crashes
-
----
-
 ## Testing & Monitoring
 
 ### Browser Testing (MCP Tool)
@@ -376,7 +310,7 @@ git push origin main
 | `worker/src/index.ts` | API routing and CORS |
 | `worker/src/services/justwatch.ts` | JustWatch API integration |
 | `worker/src/services/database.ts` | D1 queries |
-| `worker/src/scheduled.ts` | Cron job (every 4 hours) |
+| `worker/src/scheduled.ts` | Cron job (every 15 min) |
 | `worker/src/config.ts` | Configuration constants |
 | `frontend/src/config.ts` | API URL configuration |
 | `frontend/src/hooks/useApi.ts` | API client |
