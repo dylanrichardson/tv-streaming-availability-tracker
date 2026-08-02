@@ -4,7 +4,7 @@
  */
 
 const MAX_TITLE_LENGTH = 200;
-const MAX_TITLES_PER_REQUEST = 50;
+const MAX_TITLES_PER_IMPORT = 500;
 const MIN_TITLE_LENGTH = 1;
 
 export interface ValidationResult {
@@ -33,10 +33,10 @@ export function validateTitleInput(input: string): ValidationResult {
   }
 
   // Check max count
-  if (titles.length > MAX_TITLES_PER_REQUEST) {
+  if (titles.length > MAX_TITLES_PER_IMPORT) {
     return {
       valid: false,
-      error: `Maximum ${MAX_TITLES_PER_REQUEST} titles per import. You entered ${titles.length} titles.`
+      error: `Maximum ${MAX_TITLES_PER_IMPORT} titles per import. You entered ${titles.length} titles.`
     };
   }
 

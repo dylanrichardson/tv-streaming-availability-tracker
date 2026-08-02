@@ -41,9 +41,34 @@ function parseCSV(content: string): string[] {
   return titles;
 }
 
+function parseCSVLine(line: string): string[] {
+  const fields: string[] = [];
+  let current = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i];
+    if (char === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (char === ',' && !inQuotes) {
+      fields.push(current.trim());
+      current = '';
+    } else {
+      current += char;
+    }
+  }
+  fields.push(current.trim());
+  return fields;
+}
+
 // Parse IMDb list export format
 function parseIMDbCSV(lines: string[]): string[] {
-  const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
+  const headers = parseCSVLine(lines[0]).map(h => h.toLowerCase());
   const titleIndex = headers.findIndex(h => h === 'title');
 
   if (titleIndex === -1) {
@@ -56,16 +81,10 @@ function parseIMDbCSV(lines: string[]): string[] {
     const line = lines[i];
     if (!line) continue;
 
-    // Simple CSV parser (doesn't handle quoted commas perfectly, but good enough)
-    const fields = line.split(',');
+    const fields = parseCSVLine(line);
 
     if (fields.length > titleIndex) {
-      let title = fields[titleIndex].trim();
-
-      // Remove quotes if present
-      if (title.startsWith('"') && title.endsWith('"')) {
-        title = title.slice(1, -1);
-      }
+      const title = fields[titleIndex];
 
       if (title) {
         titles.push(title);
@@ -245,19 +264,35 @@ export function ImportModal({ isOpen, onClose, onImported }: ImportModalProps) {
     setError(null);
 
     try {
-      // Confirm user's selections
-      const confirmed = await confirmSelections(selections);
+      const disambiguated = await confirmSelections(selections);
 
-      // Also confirm auto-import results (unique matches)
       const autoUnique = autoImportResults.filter((r) => r.status === 'unique');
       const autoExists = autoImportResults.filter((r) => r.status === 'exists');
       const autoNotFound = autoImportResults.filter((r) => r.status === 'none');
 
-      await proceedWithConfirmation(autoUnique, autoExists, autoNotFound);
+      const autoSelections: ConfirmSelection[] = autoUnique.map((item) => ({
+        query: item.query,
+        jwResult: item.matches[0],
+      }));
 
-      // Merge the disambiguation results with auto results
-      const currentResults = result?.results || [];
-      const allResults = [...confirmed, ...currentResults];
+      let autoConfirmed: ConfirmResultItem[] = [];
+      if (autoSelections.length > 0) {
+        autoConfirmed = await confirmSelections(autoSelections);
+      }
+
+      const existsResults: ConfirmResultItem[] = autoExists.map((item) => ({
+        name: item.query,
+        status: 'exists' as const,
+        title: item.existingTitle,
+      }));
+
+      const notFoundResults: ConfirmResultItem[] = autoNotFound.map((item) => ({
+        name: item.query,
+        status: 'error' as const,
+        error: 'Not found',
+      }));
+
+      const allResults = [...disambiguated, ...autoConfirmed, ...existsResults, ...notFoundResults];
 
       const created = allResults.filter((r) => r.status === 'created').length;
       const existing = allResults.filter((r) => r.status === 'exists').length;
@@ -267,6 +302,8 @@ export function ImportModal({ isOpen, onClose, onImported }: ImportModalProps) {
         message: `Processed ${allResults.length} titles: ${created} created, ${existing} already existed, ${errors} not found`,
         results: allResults,
       });
+
+      onImported();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to confirm selections');
     } finally {
